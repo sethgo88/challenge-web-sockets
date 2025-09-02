@@ -31,23 +31,92 @@ export default function Chat({ username }: ChatProps) {
 
   useEffect(() => {
     const wsUrl = 'ws://localhost:3001';
-    /*
-    *   Requirements:
-    *   - Create a new WebSocket connection using the wsUrl variable
-    *   - Add handling for the following events:
-    *     - onopen
-    *     - onclose
-    *     - onerror
-    *     - onmessage
-    *   - When a user sends a message, the system should broadcast the message to all connected users. (message type)
-    *   - When a user connects to the chat, the system should broadcast a message to all connected users. (announcement type)
-    *   - When a user disconnects from the chat, the system should broadcast a message to all connected users. (announcement type)
-    */
+    
+    const newSocket = new WebSocket(wsUrl);
+    
+    newSocket.onopen = () => {
+      setIsConnected(true);
+      newSocket.send(JSON.stringify({
+        type: 'join',
+        username: username
+      }));
+    };
+    
+    newSocket.onclose = () => {
+      setIsConnected(false);
+      setSocket(null);
+    };
+    
+    newSocket.onerror = (error) => {
+      console.error('WebSocket error:', error);
+      setIsConnected(false);
+    };
+    
+    newSocket.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        
+        switch (data.type) {
+          case 'message':
+            setMessages(prev => [...prev, {
+              id: Date.now(),
+              username: data.username,
+              message: data.message,
+              timestamp: data.timestamp || new Date().toISOString(),
+              type: 'message'
+            }]);
+            break;
+            
+          case 'userJoined':
+            setMessages(prev => [...prev, {
+              id: Date.now(),
+              username: 'System',
+              message: `${data.username} joined the chat`,
+              timestamp: new Date().toISOString(),
+              type: 'announcement'
+            }]);
+            break;
+            
+          case 'userLeft':
+            setMessages(prev => [...prev, {
+              id: Date.now(),
+              username: 'System',
+              message: `${data.username} left the chat`,
+              timestamp: new Date().toISOString(),
+              type: 'announcement'
+            }]);
+            break;
+            
+          default:
+            console.log('Unknown message type:', data);
+        }
+      } catch (error) {
+        console.error('Error parsing message:', error);
+      }
+    };
+    
+    setSocket(newSocket);
+    
+    return () => {
+      if (newSocket.readyState === WebSocket.OPEN) {
+        newSocket.close();
+      }
+    };
   }, [username]);
 
   const sendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    // TODO: Implement sendMessage function
+    
+    if (!newMessage.trim() || !socket || socket.readyState !== WebSocket.OPEN) return;
+    
+    socket.send(JSON.stringify({
+      type: 'message',
+      username: username,
+      message: newMessage.trim(),
+      timestamp: new Date().toISOString()
+    }));
+    
+    setNewMessage('');
   };
 
   const formatTime = (timestamp: string) => {
